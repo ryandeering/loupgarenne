@@ -64,7 +64,7 @@ endif()
 # Version for the current (stable) or next (development) release
 set(LUGARU_VERSION_MAJOR 1)
 set(LUGARU_VERSION_MINOR 3)
-set(LUGARU_VERSION_PATCH 0)
+set(LUGARU_VERSION_PATCH 1)
 
 # MAJOR.MINOR, or MAJOR.MINOR.PATCH if PATCH != 0
 set(LUGARU_VERSION_NUMBER "${LUGARU_VERSION_MAJOR}.${LUGARU_VERSION_MINOR}")

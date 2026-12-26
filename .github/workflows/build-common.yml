@@ -28,7 +28,9 @@ jobs:
         run: |
           MAJOR=$(awk '/set\(LUGARU_VERSION_MAJOR/ {gsub(/[^0-9]/, ""); print}' CMakeLists.txt)
           MINOR=$(awk '/set\(LUGARU_VERSION_MINOR/ {gsub(/[^0-9]/, ""); print}' CMakeLists.txt)
+          PATCH=$(awk '/set\(LUGARU_VERSION_PATCH/ {gsub(/[^0-9]/, ""); print}' CMakeLists.txt)
           VERSION="${MAJOR}.${MINOR}"
+          if [ "$PATCH" != 0 ]; then VERSION="${VERSION}.${PATCH}"; fi
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
           echo "Version: ${VERSION}"
 
