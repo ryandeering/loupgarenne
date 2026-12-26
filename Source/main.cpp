@@ -660,6 +660,9 @@ static inline void chdirToAppPath(const char* argv0)
         if (chdir(dir) != 0) {
             printf("Error changing dir to '%s' (%s).\n", dir, strerror(errno));
         }
+#if (defined(__APPLE__) && defined(__MACH__))
+        chdir("Contents/Resources"); // fails harmlessly outside a bundle
+#endif
         free(dir);
     }
 }

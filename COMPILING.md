@@ -1,5 +1,4 @@
-(contents of this are outdated. I'll update later. - RD)
-(if you're that bothered, use the devcontainer. i'll add for Apple later as i'm just building natively on mac)
+(for Linux and Windows builds, you can also use the devcontainer)
 
 # Compiling
 
@@ -9,15 +8,18 @@ new contributors especially regarding MSVC and OSX support.
 
 ## Common dependencies
 
-You will need the following development libraries and tools, usually
-available via your package manager (dnf, urpmi, apt, brew, etc.):
+For Linux and Windows builds, you will need the following development libraries
+and tools, usually available via your package manager (dnf, urpmi, apt, etc.):
 
 - CMake
+- pkg-config
+- OpenGL
 - SDL2
 - LibJPEG (TurboJPEG)
 - LibPNG
 - OpenAL Soft
 - Ogg, Vorbis and Vorbisfile
+- JsonCpp
 
 ## GNU/Linux
 
@@ -55,8 +57,28 @@ sudo make install
 
 ## Mac OSX
 
-The instructions are similar to the GNU/Linux ones, provided you have
-installed Xcode and the required dependencies (e.g. via homebrew).
+You need the Xcode Command Line Tools (`xcode-select --install`) and
+[CMake](https://cmake.org/download/) 3.24 or later. Homebrew libraries are not
+used.
+
+Build the dependencies once:
+
+```
+cmake -S Dist/OSX/deps -B build-deps
+cmake --build build-deps
+```
+
+Then build `install/Lugaru.app`:
+
+```
+cmake -B build -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX="$PWD/install" \
+      -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+cmake --build build --parallel
+cmake --install build
+Dist/OSX/check-app.sh install/Lugaru.app
+```
 
 ## Windows
 

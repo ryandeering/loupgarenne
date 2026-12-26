@@ -93,96 +93,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install arm64 dependencies
-        run: |
-          brew install \
-            cmake \
-            sdl2 \
-            libjpeg-turbo \
-            libpng \
-            libvorbis \
-            libogg \
-            openal-soft \
-            jsoncpp
+      - name: Cache dependencies
+        id: deps
+        uses: actions/cache@v4
+        with:
+          path: build-deps/prefix
+          key: macos-deps-${{ hashFiles('Dist/OSX/deps/CMakeLists.txt') }}
 
-      - name: Install x86_64 Homebrew and dependencies
+      - name: Build dependencies
+        if: ${{ steps.deps.outputs.cache-hit != 'true' }}
         run: |
-          # Install x86_64 Homebrew
-          arch -x86_64 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-          # Install x86_64 dependencies
-          arch -x86_64 /usr/local/bin/brew install \
-            sdl2 \
-            libjpeg-turbo \
-            libpng \
-            libvorbis \
-            libogg \
-            openal-soft \
-            jsoncpp
+          cmake -S Dist/OSX/deps -B build-deps
+          cmake --build build-deps
 
-      - name: Build arm64
+      - name: Build
         run: |
-          OPENAL_PREFIX=$(brew --prefix openal-soft)
-          OPENAL_LIB=$(find "${OPENAL_PREFIX}/lib" -name "libopenal*.dylib" -not -type l | head -1)
-          cmake -B build-arm64 \
+          cmake -B build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=lugaru-arm64 \
-            -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
-            -DCMAKE_OSX_ARCHITECTURES="arm64" \
+            -DCMAKE_INSTALL_PREFIX="$PWD/lugaru-loupgarenne-macos-universal" \
+            -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET="11.0" \
-            -DCMAKE_CXX_FLAGS="-DGL_SILENCE_DEPRECATION" \
-            -DOPENAL_INCLUDE_DIR="${OPENAL_PREFIX}/include" \
-            -DOPENAL_LIBRARY="${OPENAL_LIB}"
-          cmake --build build-arm64 --config Release -j$(sysctl -n hw.ncpu)
-          cmake --install build-arm64 --config Release
-
-      - name: Build x86_64
-        run: |
-          OPENAL_PREFIX="/usr/local/opt/openal-soft"
-          OPENAL_LIB=$(find "${OPENAL_PREFIX}/lib" -name "libopenal*.dylib" -not -type l | head -1)
-          cmake -B build-x86_64 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=lugaru-x86_64 \
-            -DCMAKE_PREFIX_PATH="/usr/local" \
-            -DCMAKE_OSX_ARCHITECTURES="x86_64" \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET="11.0" \
-            -DCMAKE_CXX_FLAGS="-DGL_SILENCE_DEPRECATION" \
-            -DOPENAL_INCLUDE_DIR="${OPENAL_PREFIX}/include" \
-            -DOPENAL_LIBRARY="${OPENAL_LIB}"
-          cmake --build build-x86_64 --config Release -j$(sysctl -n hw.ncpu)
-          cmake --install build-x86_64 --config Release
-
-      - name: Create universal binary
-        run: |
-          # Copy arm64 build as base
-          cp -R lugaru-arm64 lugaru-loupgarenne-macos-universal
-
-          # Find and lipo the main binary
-          ARM64_BIN=$(find lugaru-arm64 -name "lugaru" -type f -perm +111 | head -1)
-          X86_64_BIN=$(find lugaru-x86_64 -name "lugaru" -type f -perm +111 | head -1)
-          UNIVERSAL_BIN=$(find lugaru-loupgarenne-macos-universal -name "lugaru" -type f -perm +111 | head -1)
-
-          if [ -n "$ARM64_BIN" ] && [ -n "$X86_64_BIN" ] && [ -n "$UNIVERSAL_BIN" ]; then
-            lipo -create "$ARM64_BIN" "$X86_64_BIN" -output "$UNIVERSAL_BIN"
-            echo "Created universal binary:"
-            file "$UNIVERSAL_BIN"
-            lipo -info "$UNIVERSAL_BIN"
-          else
-            echo "Error: Could not find binaries for lipo"
-            exit 1
-          fi
+            -DCMAKE_CXX_FLAGS="-DGL_SILENCE_DEPRECATION"
+          cmake --build build --config Release -j$(sysctl -n hw.ncpu)
+          cmake --install build --config Release
 
       - name: Smoke test
-        run: |
-          echo "Verifying universal binary..."
-          BINARY=$(find lugaru-loupgarenne-macos-universal -name "lugaru" -type f -perm +111 | head -1)
-          if [ -n "$BINARY" ]; then
-            file "$BINARY"
-            lipo -info "$BINARY"
-            echo "macOS universal build smoke test passed"
-          else
-            echo "Error: Could not find lugaru binary"
-            exit 1
-          fi
+        run: Dist/OSX/check-app.sh lugaru-loupgarenne-macos-universal/Lugaru.app
 
       - name: Rename for release
         run: mv lugaru-loupgarenne-macos-universal lugaru-loupgarenne-${{ needs.get-version.outputs.version }}-macos-universal

@@ -224,11 +224,22 @@ elseif(CYGWIN OR MINGW)
 endif()
 
 if(APPLE)
-    set(PLATFORM_LIBS "-framework Carbon -framework Cocoa -framework OpenGL -framework OpenAL")
+    set(PLATFORM_LIBS "-framework Carbon -framework Cocoa -framework OpenGL -lz")
 endif()
 
 
 ### Dependencies
+
+if(APPLE)
+    # Never link Homebrew libraries: users don't have them
+    set(CMAKE_IGNORE_PREFIX_PATH /opt/homebrew /usr/local)
+    set(LUGARU_DEPS_PREFIX "${CMAKE_SOURCE_DIR}/build-deps/prefix" CACHE PATH
+        "Install prefix of Dist/OSX/deps")
+    if(NOT EXISTS "${LUGARU_DEPS_PREFIX}/lib/libSDL2.a")
+        message(FATAL_ERROR "Build Dist/OSX/deps first, see COMPILING.md")
+    endif()
+    list(PREPEND CMAKE_PREFIX_PATH "${LUGARU_DEPS_PREFIX}")
+endif()
 
 # TODO: Work on supporting "GLVND" instead.
 set(OpenGL_GL_PREFERENCE LEGACY)
@@ -242,9 +253,9 @@ else()
     find_package(OpenAL REQUIRED)
 endif()
 
-# macOS has problems with using pkgconfig to find SDL2
 if(APPLE)
-    find_package(sdl2 REQUIRED)
+    find_package(SDL2 CONFIG REQUIRED)
+    set(SDL2_LIBRARIES SDL2::SDL2-static)
 elseif(WIN32)
     find_package(SDL2 CONFIG REQUIRED)
 else()
@@ -266,12 +277,20 @@ endif()
 find_package(PNG REQUIRED)
 find_package(JPEG REQUIRED)
 
-pkg_check_modules(VORBISFILE vorbisfile REQUIRED)
-pkg_check_modules(VORBIS vorbis REQUIRED)
-pkg_check_modules(OGG ogg REQUIRED)
-pkg_check_modules(JSONCPP jsoncpp REQUIRED)
+if(APPLE)
+    find_package(Ogg CONFIG REQUIRED)
+    find_package(Vorbis CONFIG REQUIRED)
+    find_package(jsoncpp CONFIG REQUIRED)
+    set(VORBISFILE_LIBRARIES Vorbis::vorbisfile)
+    set(JSONCPP_LIBRARIES JsonCpp::JsonCpp)
+else()
+    pkg_check_modules(VORBISFILE vorbisfile REQUIRED)
+    pkg_check_modules(VORBIS vorbis REQUIRED)
+    pkg_check_modules(OGG ogg REQUIRED)
+    pkg_check_modules(JSONCPP jsoncpp REQUIRED)
 
-link_directories(${VORBISFILE_LIBRARY_DIRS} ${VORBIS_LIBRARY_DIRS} ${OGG_LIBRARY_DIRS} ${JSONCPP_LIBRARY_DIRS})
+    link_directories(${VORBISFILE_LIBRARY_DIRS} ${VORBIS_LIBRARY_DIRS} ${OGG_LIBRARY_DIRS} ${JSONCPP_LIBRARY_DIRS})
+endif()
 
 include_directories(
     ${OPENAL_INCLUDE_DIR}
@@ -379,9 +398,14 @@ endif()
 
 if(APPLE)
     install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/lugaru DESTINATION ${LUGARU_BINDIR})
-    install(DIRECTORY ${CMAKE_SOURCE_DIR}/Data DESTINATION ${LUGARU_APP_ROOT})
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/Data DESTINATION ${LUGARU_RESDIR})
+    install(DIRECTORY ${LUGARU_DEPS_PREFIX}/licenses/ DESTINATION ${LUGARU_RESDIR}/Licenses)
     install(FILES ${CMAKE_SOURCE_DIR}/Dist/OSX/Lugaru.icns DESTINATION ${LUGARU_RESDIR})
     install(FILES ${CMAKE_SOURCE_DIR}/Dist/OSX/Info.plist DESTINATION ${LUGARU_APP_ROOT}/Contents)
+    # Must come last
+    install(CODE "execute_process(
+        COMMAND codesign --force --sign - \"${LUGARU_APP_ROOT}\"
+        COMMAND_ERROR_IS_FATAL ANY)")
 endif()
 
 # Documentation
