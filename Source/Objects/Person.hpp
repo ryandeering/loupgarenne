@@ -381,7 +381,6 @@ public:
     void Reverse();
     void DoDamage(float howmuch);
     void DoHead();
-    void ApplyHeadRotation();
     void DoMipmaps()
     {
         skeleton.drawmodel.textureptr.bind();

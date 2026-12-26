@@ -68,7 +68,6 @@ using namespace Game;
 extern float multiplier;
 extern float frameDeltaTime;  // Full frame time with modifiers, for non-physics damping
 extern bool isFirstPhysicsTickOfFrame;  // True only on first Tick() call per frame
-extern bool physicsRanThisFrame;  // True if at least one physics tick ran this frame
 extern XYZ viewer;
 extern int environment;
 extern Terrain terrain;
@@ -188,7 +187,7 @@ float sq(float n)
 {
     return n * n;
 }
-inline float stepTowardf(float from, float to, float by)
+float stepTowardf(float from, float to, float by)
 {
     if (fabs(from - to) < by) {
         return to;
@@ -197,13 +196,6 @@ inline float stepTowardf(float from, float to, float by)
     } else {
         return from + by;
     }
-}
-
-// Frame-rate independent exponential decay/damping
-inline float exponentialDamp(float source, float target, float smoothing, float dt)
-{
-    // Using pow for exponential decay: lerp(source, target, 1 - smoothing^dt)
-    return source + (target - source) * (1.0f - pow(smoothing, dt));
 }
 
 void Game::playdialoguescenesound()
@@ -2026,7 +2018,7 @@ void doAerialAcrobatics()
             Person::players[k]->animTarget == flipanim ||
             Person::players[k]->animTarget == fightsidestep ||
             Person::players[k]->animTarget == walkanim) {
-            Person::players[k]->yaw = exponentialDamp(Person::players[k]->yaw, Person::players[k]->targetyaw, 0.01f, frameDeltaTime * 60.0f);
+            Person::players[k]->yaw = stepTowardf(Person::players[k]->yaw, Person::players[k]->targetyaw, multiplier * Person::players[k]->turnspeed);
         }
 
         if (Person::players[k]->isStop() ||
@@ -2041,11 +2033,11 @@ void doAerialAcrobatics()
              Person::players[k]->animTarget != rabbitkickanim &&
              (Person::players[k]->animTarget != crouchstabanim || Person::players[k]->hasvictim) &&
              (Person::players[k]->animTarget != swordgroundstabanim || Person::players[k]->hasvictim))) {
-            Person::players[k]->yaw = exponentialDamp(Person::players[k]->yaw, Person::players[k]->targetyaw, 0.001f, frameDeltaTime * 60.0f);
+            Person::players[k]->yaw = stepTowardf(Person::players[k]->yaw, Person::players[k]->targetyaw, multiplier * Person::players[k]->turnspeed * 2);
         }
 
         if (Person::players[k]->animTarget == sneakanim && Person::players[k]->animCurrent != sneakanim) {
-            Person::players[k]->yaw = exponentialDamp(Person::players[k]->yaw, Person::players[k]->targetyaw, 0.001f, frameDeltaTime * 60.0f);
+            Person::players[k]->yaw = stepTowardf(Person::players[k]->yaw, Person::players[k]->targetyaw, multiplier * Person::players[k]->turnspeed * 4);
         }
 
         Person::players[k]->DoStuff();
@@ -4574,7 +4566,7 @@ void Game::Tick()
                                    !editorenabled) ||
                                   !devtools) ||
                                  !Person::players[i]->isPlayerControlled())) {
-                                const float jumpIncrement = std::max(multiplier * 6.0f, 0.1f);
+                                const float jumpIncrement = multiplier * 6;
                                 if (Person::players[i]->jumppower > jumpIncrement) {
                                     Person::players[i]->velocity.y += jumpIncrement;
                                     Person::players[i]->jumppower -= jumpIncrement;
@@ -4660,7 +4652,7 @@ void Game::Tick()
                     Person::players[k]->targettilt = (Person::players[k]->yaw - Person::players[k]->targetyaw) / 4;
                 }
 
-                Person::players[k]->tilt = exponentialDamp(Person::players[k]->tilt, Person::players[k]->targettilt, 0.05f, frameDeltaTime * 60.0f);
+                Person::players[k]->tilt = stepTowardf(Person::players[k]->tilt, Person::players[k]->targettilt, multiplier * 150);
 
                 // Grab delay: once per frame
                 if (isFirstPhysicsTickOfFrame) {
@@ -4765,16 +4757,6 @@ void Game::TickOnceAfter()
     static float cameraspeed;
 
     if (!mainmenu) {
-        // Apply head rotation after all physics ticks complete (prevents DoAnimations from overwriting)
-        // Only apply if physics ran this frame to avoid re-rotating already-rotated head
-        if (physicsRanThisFrame) {
-            for (unsigned k = 0; k < Person::players.size(); k++) {
-                if (Person::players[k]) {
-                    Person::players[k]->ApplyHeadRotation();
-                }
-            }
-        }
-
         static int oldmusictype = musictype;
 
         if (environment == snowyenvironment) {
@@ -5137,16 +5119,16 @@ void Game::TickOnceAfter()
             if (Person::players[0]->skeleton.free == 0 && Person::players[0]->animTarget != hanganim && Person::players[0]->animTarget != climbanim) {
                 target.y += 1.4;
             }
-            float cameraSmoothing;
-            if (Person::players[0]->animTarget != hanganim && Person::players[0]->animTarget != climbanim && Person::players[0]->animCurrent != climbanim && Person::players[0]->currentoffset.x == 0) {
-                cameraSmoothing = 1.0f / (cameraspeed + 1.0f);
-            } else {
-                cameraSmoothing = 0.1f;
-            }
-            cameraloc = cameraloc + (target - cameraloc) * (1.0f - pow(cameraSmoothing, frameDeltaTime * 60.0f));
-            XYZ cameraOffset = target - cameraloc;
-            if (findLengthfast(&cameraOffset) < 0.01f) {
+            coltarget = target - cameraloc;
+            if (findLengthfast(&coltarget) < multiplier * multiplier * 400) {
                 cameraloc = target;
+            } else {
+                Normalise(&coltarget);
+                if (Person::players[0]->animTarget != hanganim && Person::players[0]->animTarget != climbanim && Person::players[0]->animCurrent != climbanim && Person::players[0]->currentoffset.x == 0) {
+                    cameraloc = cameraloc + coltarget * multiplier * cameraspeed;
+                } else {
+                    cameraloc = cameraloc + coltarget * multiplier * 8;
+                }
             }
             if (editorenabled) {
                 cameraloc = target;

@@ -287,10 +287,14 @@ int Game::DrawGLScene(StereoSide side)
         SetUpLight(&light, 0);
         glPushMatrix();
 
-        blurness = blurness + (targetblurness - blurness) * (1.0f - pow(0.15f, frameDeltaTime * 60.0f));
-        if (fabs(blurness - targetblurness) < 0.1f || abs(blurness - targetblurness) > 2) {
+        if (fabs(blurness - targetblurness) < frameDeltaTime * 10 || fabs(blurness - targetblurness) > 2) {
             blurness = targetblurness;
             targetblurness = (float)(abs(Random() % 100)) / 40;
+        }
+        if (blurness < targetblurness) {
+            blurness += frameDeltaTime * 5;
+        } else {
+            blurness -= frameDeltaTime * 5;
         }
 
         if (environment == desertenvironment) {

@@ -32,7 +32,7 @@ along with Lugaru.  If not, see <http://www.gnu.org/licenses/>.
 
 extern float multiplier;
 extern float frameDeltaTime;
-extern bool isFirstPhysicsTickOfFrame;
+extern bool physicsRanThisFrame;
 extern Terrain terrain;
 extern float gravity;
 extern int environment;
@@ -1656,13 +1656,12 @@ void Person::DoHead()
 
     if (!freeze && !winfreeze) {
 
-        // Head tracking: only update once per frame (not every physics tick)
-        // The target calculation must only run once to avoid feedback loops
-        if (isFirstPhysicsTickOfFrame) {
+        // Runs while drawing; only a tick refreshes the targets
+        if (physicsRanThisFrame) {
             // head facing - use fmod instead of int cast to avoid precision loss
             targetheadyaw = fmod(0 - yaw - targetheadyaw + 180, 360.0f);
-            if (targetheadyaw < 0) targetheadyaw += 360.0f;
-            targetheadyaw -= 180.0f;
+            if (targetheadyaw > 180) targetheadyaw -= 360;
+            if (targetheadyaw < -180) targetheadyaw += 360;
 
             // Normalize pitch without precision-losing int cast
             targetheadpitch = fmod(targetheadpitch, 360.0f);
@@ -1713,16 +1712,11 @@ void Person::DoHead()
                 }
             }
 
-            // Use exponential damping for smooth, frame-rate independent head movement
-            // Note: actual rotation is applied in ApplyHeadRotation() after DoAnimations()
-            // Exponential damping: lerp factor = 1 - smoothing^dt
-            // smoothing = 0.05 gives nice smooth tracking
-            float smoothing = 0.05f;
-            float dt = frameDeltaTime * 60.0f; // Normalize to 60fps reference
-            float lerpFactor = 1.0f - pow(smoothing, dt);
+            headyaw = stepTowardf(headyaw, targetheadyaw, frameDeltaTime * lookspeed);
+            headpitch = stepTowardf(headpitch, targetheadpitch, frameDeltaTime * lookspeed / 2);
 
-            headyaw = headyaw + (targetheadyaw - headyaw) * lerpFactor;
-            headpitch = headpitch + (targetheadpitch - headpitch) * lerpFactor;
+            rotatearound = jointPos(neck);
+            jointPos(head) = rotatearound + DoRotation(jointPos(head) - rotatearound, headpitch, 0, 0);
         }
 
         facing = 0;
@@ -1749,20 +1743,6 @@ void Person::DoHead()
                 skeleton.FindRotationMuscle(i, animTarget);
             }
         }
-    }
-}
-
-/* EFFECT
- * applies head rotation to head joint
- * called after DoAnimations() to prevent being overwritten by animation system
- */
-void Person::ApplyHeadRotation()
-{
-    // Skip if frozen, no skeleton, or ragdolled (skeleton.free)
-    if (!freeze && !winfreeze && skeleton.joints.size() > 0 && !skeleton.free) {
-        static XYZ rotatearound;
-        rotatearound = jointPos(neck);
-        jointPos(head) = rotatearound + DoRotation(jointPos(head) - rotatearound, headpitch, headyaw, 0);
     }
 }
 
@@ -6409,7 +6389,6 @@ int Person::DrawSkeleton()
             }
 
             // Update head once per frame (DrawSkeleton runs during rendering, after physics)
-            // No isFirstPhysicsTickOfFrame guard needed - DrawSkeleton already runs once per frame
             if (!skeleton.free && (!Animation::animations[animTarget].attack && animTarget != getupfrombackanim && ((animTarget != rollanim && !isFlip()) || targetFrame().label == 6) && animTarget != getupfromfrontanim && animTarget != wolfrunninganim && animTarget != rabbitrunninganim && animTarget != backhandspringanim && animTarget != walljumpfrontanim && animTarget != hurtidleanim && !isLandhard() && !isSleeping())) {
                 DoHead();
             } else {

@@ -173,6 +173,7 @@ extern bool disablevsync;
 float roughDirection(XYZ vec);
 float roughDirectionTo(XYZ start, XYZ end);
 float pitchTo(XYZ start, XYZ end);
+float stepTowardf(float from, float to, float by);
 float sq(float n);
 
 #ifndef __forceinline

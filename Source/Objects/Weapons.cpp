@@ -900,8 +900,8 @@ void Weapon::doStuff(int i)
 
             // Apply additional damping after collision to prevent endless bouncing
             if (hitsomething) {
-                velocity *= pow(0.1f, multiplier * 60.0f); // 90% energy loss per second, frame-rate independent
-                tipvelocity *= pow(0.1f, multiplier * 60.0f);
+                velocity *= pow(0.1f, multiplier); // 90% energy loss per second, frame-rate independent
+                tipvelocity *= pow(0.1f, multiplier);
             }
 
             // Rotation
